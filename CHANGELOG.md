@@ -1,13 +1,18 @@
 # Swift Core Release Notes
 
-## 0.7.2 - 2026-11-21
+## 0.9.0 - 2026-11-26
 
-Split package tag `0.7.2`.
+Source tag `swift/v0.9.0`.
 
-### Changed
+- Minor release for AI-native reference applications, scenario tutorials, and the Go examples layout refresh.
 
-- Expanded the Swift Package Index README with Features and Limits. No public
-  API or wire change; `SPEC_VERSION` remains `0.2.0`.
+## 0.8.0 - 2026-11-20
+
+Source tag `swift/v0.8.0`.
+
+### Added
+
+- Process plugin host and provider streaming updates.
 
 ## 0.7.1 - 2026-11-18
 
