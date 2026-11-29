@@ -182,6 +182,12 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(result.output, "ok")
     }
 
+    func testRunIdsAreUnique() throws {
+        let first = try Agent(AgentOptions(StaticModel("ok"))).run(Session(id: "s1"), "hi")
+        let second = try Agent(AgentOptions(StaticModel("ok"))).run(Session(id: "s1"), "hi")
+        XCTAssertNotEqual(first.runID, second.runID)
+    }
+
     func testAgentSafeDefaultsPreserveBehavior() throws {
         let options = AgentOptions(StaticModel("ok"))
         XCTAssertFalse(options.requirePolicy)
@@ -222,5 +228,54 @@ final class CoreTests: XCTestCase {
         filter.emit(Event(type: "run.started", sessionID: "s1"))
         filter.emit(Event(type: "tool.call", sessionID: "s1"))
         XCTAssertEqual(filtered.types, ["run.started"])
+    }
+
+    func testPathCheckerDeniesRelativeTraversal() throws {
+        let checker = PathChecker([PathGrant(root: "allowed", access: "readwrite")])
+        XCTAssertFalse(try checker.check("../allowed/secret", "read").allowed)
+        XCTAssertFalse(try checker.check("../../allowed/secret", "read").allowed)
+    }
+
+    func testPathCheckerRejectsEmptyRoot() {
+        let checker = PathChecker([PathGrant(root: "", access: "read")])
+        XCTAssertThrowsError(try checker.check("any", "read"))
+    }
+
+    func testPathCheckerRejectsExcessiveDepth() {
+        let checker = PathChecker([PathGrant(root: "/tmp", access: "read")])
+        let deep = "/tmp/" + Array(repeating: "x", count: 300).joined(separator: "/") + "/file"
+        XCTAssertThrowsError(try checker.check(deep, "read"))
+    }
+
+    func testPathCheckerResolvesSymlinks() throws {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("praxo-path-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: base) }
+        let root = base.appendingPathComponent("root")
+        let outside = base.appendingPathComponent("outside")
+        let subdir = outside.appendingPathComponent("subdir")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: subdir, withIntermediateDirectories: true)
+        let checker = PathChecker([PathGrant(root: root.path, access: "readwrite")])
+        let link = root.appendingPathComponent("link")
+        do {
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: subdir)
+        } catch {
+            throw XCTSkip("symlinks unavailable: \(error)")
+        }
+        try Data("secret".utf8).write(to: outside.appendingPathComponent("secret.txt"))
+        XCTAssertFalse(
+            try checker.check(link.appendingPathComponent("..")
+                .appendingPathComponent("secret.txt").path, "read").allowed
+        )
+        XCTAssertFalse(
+            try checker.check(link.appendingPathComponent("new.txt").path, "write").allowed
+        )
+        let dangling = root.appendingPathComponent("dangling")
+        try FileManager.default.createSymbolicLink(
+            at: dangling,
+            withDestinationURL: outside.appendingPathComponent("new.txt")
+        )
+        XCTAssertFalse(try checker.check(dangling.path, "write").allowed)
     }
 }

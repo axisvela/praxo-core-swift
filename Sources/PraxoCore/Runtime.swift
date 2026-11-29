@@ -88,17 +88,35 @@ public final class CheckpointAllowlist {
 
 public struct PathChecker {
     private let grants: [PathGrant]
+    private let valid: Bool
 
     public init(_ grants: [PathGrant]) {
-        self.grants = grants.map { PathGrant(root: resolvePath($0.root), access: $0.access) }
+        var resolved: [PathGrant] = []
+        var ok = true
+        for grant in grants {
+            if grant.root.isEmpty {
+                ok = false
+                continue
+            }
+            do {
+                resolved.append(PathGrant(root: try resolvePath(grant.root), access: grant.access))
+            } catch {
+                ok = false
+            }
+        }
+        self.grants = resolved
+        self.valid = ok
     }
 
     public func check(_ target: String, _ need: String) throws -> Decision {
+        if !valid {
+            throw PraxoError("POLICY_ERROR", "policy: path resolution failed")
+        }
         if !["read", "write", "readwrite"].contains(need) {
             throw PraxoError("POLICY_ERROR", "policy: invalid access")
         }
         if grants.isEmpty { return Decision(allowed: false, reason: "no allowed roots") }
-        let resolved = resolvePath(target)
+        let resolved = try resolvePath(target)
         var matched: String?
         for grant in grants where within(grant.root, resolved) {
             matched = grant.root
@@ -114,18 +132,54 @@ public struct PathChecker {
     }
 }
 
-private func resolvePath(_ value: String) -> String {
-    let url = URL(fileURLWithPath: value).standardizedFileURL
-    if FileManager.default.fileExists(atPath: url.path) { return url.path }
+private func resolvePath(_ value: String) throws -> String {
+    try resolvePath(value, budget: 256)
+}
+
+private func resolvePath(_ value: String, budget: Int) throws -> String {
+    if budget <= 0 {
+        throw PraxoError("POLICY_ERROR", "policy: too many path components")
+    }
+    let url: URL
+    if value.hasPrefix("/") {
+        url = URL(fileURLWithPath: value)
+    } else {
+        url = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appendingPathComponent(value)
+    }
+    if FileManager.default.fileExists(atPath: url.path) {
+        return url.resolvingSymlinksInPath().path
+    }
+    if let target = danglingTarget(url) {
+        let combined = target.hasPrefix("/")
+            ? target
+            : url.deletingLastPathComponent().appendingPathComponent(target).path
+        return try resolvePath(combined, budget: budget - 1)
+    }
     let parent = url.deletingLastPathComponent()
     if parent.path == url.path { return url.path }
-    return resolvePath(parent.path).appending("/\(url.lastPathComponent)")
+    let resolvedParent = try resolvePath(parent.path, budget: budget - 1)
+    return URL(fileURLWithPath: resolvedParent)
+        .appendingPathComponent(url.lastPathComponent).path
+}
+
+private func danglingTarget(_ url: URL) -> String? {
+    guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+          let type = attrs[.type] as? FileAttributeType,
+          type == .typeSymbolicLink,
+          let target = try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)
+    else {
+        return nil
+    }
+    return target
 }
 
 private func within(_ root: String, _ target: String) -> Bool {
-    let rootValue = root.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-    let targetValue = target.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-    return targetValue == rootValue || targetValue.hasPrefix(rootValue + "/")
+    let rootValue = URL(fileURLWithPath: root).standardizedFileURL.path
+    let targetValue = URL(fileURLWithPath: target).standardizedFileURL.path
+    if targetValue == rootValue { return true }
+    let prefix = rootValue.hasSuffix("/") ? rootValue : rootValue + "/"
+    return targetValue.hasPrefix(prefix)
 }
 
 private func allows(_ grant: String, _ need: String) -> Bool {
