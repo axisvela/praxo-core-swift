@@ -49,6 +49,7 @@ public struct PluginProcessError: Error, CustomStringConvertible {
 public final class PluginProcessHost {
     public static let protocolVersion = 1
     public static let controlService = "host.control"
+    private static let maxFrameBytes = 8 * 1024 * 1024
 
     public let config: PluginProcessConfig
     private let token: String
@@ -58,6 +59,7 @@ public final class PluginProcessHost {
     private var error: FileHandle?
     private var buffer = ""
     private var stderrText = ""
+    private let stderrLock = NSLock()
     private var sequence = 0
     private var active = false
 
@@ -99,9 +101,10 @@ public final class PluginProcessHost {
         error = stderrPipe.fileHandleForReading
         DispatchQueue.global().async { [weak self] in
             guard let self, let error = self.error else { return }
-            let data = error.availableData
-            if !data.isEmpty {
-                self.stderrText = String(data: data, encoding: .utf8) ?? ""
+            while true {
+                let data = error.availableData
+                if data.isEmpty { break }
+                self.appendStderr(data)
             }
         }
         do {
@@ -148,8 +151,8 @@ public final class PluginProcessHost {
             "payload": Data(payload.utf8).base64EncodedString(),
         ]
         let encoded = try Json.stringify(frame) + "\n"
-        input.write(Data(encoded.utf8))
         let deadline = Date().addingTimeInterval(timeout)
+        try writeFrame(Data(encoded.utf8), timeout: timeout)
         while true {
             let remaining = deadline.timeIntervalSinceNow
             if remaining <= 0 {
@@ -172,6 +175,40 @@ public final class PluginProcessHost {
         }
     }
 
+    private func writeFrame(_ data: Data, timeout: TimeInterval) throws {
+        guard let input else {
+            throw PluginProcessError("INTERNAL", "plugin: process is closed")
+        }
+        let semaphore = DispatchSemaphore(value: 0)
+        let box = WriteOutcome()
+        DispatchQueue.global().async {
+            do {
+                try input.write(contentsOf: data)
+            } catch {
+                box.error = error
+            }
+            semaphore.signal()
+        }
+        if semaphore.wait(timeout: .now() + timeout) == .timedOut {
+            terminate()
+            throw PluginProcessError("TIMEOUT", "plugin: request write timed out")
+        }
+        if let error = box.error {
+            throw PluginProcessError("INTERNAL", "plugin: write failed: \(error)")
+        }
+    }
+
+    private func appendStderr(_ data: Data) {
+        stderrLock.lock()
+        defer { stderrLock.unlock() }
+        let limit = 16 * 1024
+        if stderrText.utf8.count >= limit { return }
+        stderrText += String(data: data, encoding: .utf8) ?? ""
+        if stderrText.utf8.count > limit {
+            stderrText = String(stderrText.prefix(limit))
+        }
+    }
+
     private func readLine(timeout: TimeInterval) throws -> String {
         if let index = buffer.firstIndex(of: "\n") {
             let line = String(buffer[..<index])
@@ -181,6 +218,7 @@ public final class PluginProcessHost {
         let semaphore = DispatchSemaphore(value: 0)
         var chunk = Data()
         var done = false
+        var overflow = false
         DispatchQueue.global().async { [weak self] in
             guard let self, let output = self.output else {
                 semaphore.signal()
@@ -192,6 +230,10 @@ public final class PluginProcessHost {
                     break
                 }
                 chunk.append(data)
+                if chunk.count > PluginProcess.maxFrameBytes {
+                    overflow = true
+                    break
+                }
                 if data.contains(0x0A) {
                     break
                 }
@@ -203,7 +245,13 @@ public final class PluginProcessHost {
             throw PluginProcessError("TIMEOUT", "plugin: invocation timed out")
         }
         done = true
+        if overflow {
+            throw PluginProcessError("INTERNAL", "plugin: response exceeds maximum frame size")
+        }
         buffer += String(data: chunk, encoding: .utf8) ?? ""
+        if buffer.utf8.count > PluginProcess.maxFrameBytes {
+            throw PluginProcessError("INTERNAL", "plugin: response exceeds maximum frame size")
+        }
         if let index = buffer.firstIndex(of: "\n") {
             let line = String(buffer[..<index])
             buffer = String(buffer[buffer.index(after: index)...])
@@ -225,4 +273,8 @@ public final class PluginProcessHost {
         output = nil
         error = nil
     }
+}
+
+private final class WriteOutcome {
+    var error: Error?
 }
