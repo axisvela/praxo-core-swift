@@ -1,5 +1,23 @@
 # Swift Core Release Notes
 
+## Unreleased
+
+## 0.16.0 - 2026-12-18
+
+Source tag `swift/v0.16.0`.
+
+- Reject redirects, synchronize plugin reads, run plugin/MCP process groups, and bound URLSession/MCP HTTP responses.
+- Add PII redacted event sink and align default redaction rules.
+
+## 0.15.0 - 2026-12-13
+
+Source tag `swift/v0.15.0`.
+
+- Preflight experimental portable-config extensions before installing them, and
+  add optional failure cleanup for already activated values. Cleanup errors do
+  not replace the primary diagnostic; final teardown remains host-owned.
+- No stable API or active wire contract change.
+
 ## 0.14.0 - 2026-12-12
 
 Source tag `swift/v0.14.0`. Releases execution contract `SPEC_VERSION` 0.3.0.
