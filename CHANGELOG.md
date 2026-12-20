@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 0.19.0 - 2026-12-21
+
+Source tag `swift/v0.19.0`.
+
+- Enforce the `praxo-re2-portable-v1` JSON Schema pattern profile with
+  structural backtracking guards, rejecting unsupported syntax and pathological
+  quantifier or nesting structures, and reject malformed schema shapes.
+- Emit the typed `values` cancellation projection (`status: cancelled`,
+  `reason: AGENT_CANCELLED`) before `run.failed`, preserving the cancellation
+  error when stream delivery fails.
+- Add execution deadlines with run-scoped propagation and outcome ledgers, and
+  retain cleanup, ledger, and reporting failures as local secondary errors.
+
 ## 0.18.0 - 2026-12-20
 
 Source tag `swift/v0.18.0`.
