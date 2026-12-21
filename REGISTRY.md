@@ -4,8 +4,8 @@
 
 PRAXO-CORE (also written praxocore) provides an embeddable, MIT-licensed agent framework for Swift, with tool calling, policy hooks, human-in-the-loop approval, checkpoints, and execution events. Use the language-specific scope and verification evidence below; a package listing does not establish Go feature parity or production readiness.
 
-**Status:** published on Swift Package Index. Current version `0.19.0`, source
-tag `swift/v0.19.0`. Registry pages are release snapshots; verify
+**Status:** published on Swift Package Index. Current version `0.20.0`, source
+tag `swift/v0.20.0`. Registry pages are release snapshots; verify
 the installed package version before relying on a feature.
 
 ## Package
@@ -14,10 +14,10 @@ the installed package version before relying on a feature.
 | --- | --- |
 | Package | `praxo-core-swift` |
 | Registry | [Swift Package Index](https://swiftpackageindex.com/axisvela/praxo-core-swift) |
-| Version | `0.19.0` |
-| Install | `.package(url: "https://github.com/axisvela/praxo-core-swift.git", from: "0.19.0")` |
+| Version | `0.20.0` |
+| Install | `.package(url: "https://github.com/axisvela/praxo-core-swift.git", from: "0.20.0")` |
 | Install (source/release prepared) | `.package(path: "language/swift")` |
-| Source tag | `swift/v0.19.0` |
+| Source tag | `swift/v0.20.0` |
 | Tier | Core |
 | Contract | `SPEC_VERSION` `0.3.0` |
 | Documentation | https://axisvela.github.io/praxo-core/languages/swift/ |
@@ -68,7 +68,7 @@ Application source is not end-to-end portfolio acceptance; read each README for 
 | Gemini model | native | `GeminiModel` with injectable transport; `generateStream` reassembles Gemini SSE |
 | MCP client | native | `McpClient`, `StdioMcpTransport`, `HttpMcpTransport`; typechecked locally, full build blocked |
 | Harmovela sink | native | `HarmovelaSink` with URLSession transport |
-| OpenTelemetry sink | native (transport seam) | `OtelSink`; caller supplies `OtelTransport` |
+| OpenTelemetry sink | native (transport seam) | `OtelSink` and `OtelMetrics`; caller supplies `OtelTransport` |
 | Subagent delegation | native (synchronous seam) | `SubagentManager.run`; no asynchronous manager |
 | Retriever | native | `Document`, `FuncRetriever`, `retrieveDocuments` |
 
